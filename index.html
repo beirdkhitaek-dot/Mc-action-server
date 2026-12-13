@@ -1,131 +1,162 @@
 <!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Server Panel</title>
 <link rel="icon" href="logo.svg">
 <style>
 :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--tx:#e6edf3;--mu:#8b949e;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--ac:#2f81f7}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif;padding:14px;max-width:720px;margin:auto}
-header{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-header img{width:48px;height:48px;border-radius:12px}
-h1{font-size:20px;margin:0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
-.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-weight:600;font-size:13px}
-.on{background:#12361c;color:var(--ok)}.off{background:#3b1519;color:var(--bad)}.wait{background:#3a2b0c;color:var(--warn)}
-button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 14px;font-size:15px;font-weight:600}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px system-ui,sans-serif;padding:12px;max-width:760px;margin:auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+header img{width:46px;height:46px;border-radius:11px}
+h1{font-size:19px;margin:0}
+#tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px;padding-bottom:4px}
+#tabs button{background:var(--card);border:1px solid var(--line);color:var(--mu);white-space:nowrap}
+#tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:600;font-size:13px}
+.on1{background:#12361c;color:var(--ok)}.off1{background:#3b1519;color:var(--bad)}.wait1{background:#3a2b0c;color:var(--warn)}
+button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 13px;font-size:14px;font-weight:600}
 button.r{background:#b62324}button.g{background:#238636}button.s{background:#30363d}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 input,select{width:100%;background:#0d1117;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:15px}
-pre{background:#010409;border:1px solid var(--line);border-radius:8px;padding:10px;height:300px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-word;margin:0}
+pre{background:#010409;border:1px solid var(--line);border-radius:8px;padding:10px;height:340px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-word;margin:0}
 label{color:var(--mu);font-size:13px;display:block;margin:8px 0 4px}
 .mu{color:var(--mu);font-size:13px}
+.ip{font:600 17px ui-monospace,monospace;word-break:break-all}
+.big{font-size:26px;font-weight:700}
+section{display:none}section.on{display:block}
+#toast{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:#21262d;border:1px solid var(--line);padding:11px;border-radius:10px;display:none;z-index:9}
 </style></head><body>
-<header><img src="logo.svg" alt="logo"><div><h1>Server Panel</h1><span id="st" class="pill off">Checking...</span></div></header>
+<header><img src="logo.svg" alt="logo"><div><h1>Server Panel</h1><span id="st" class="pill off1">Checking...</span></div></header>
+<div id="tabs"></div>
 
-<div class="card">
-  <div class="mu" id="info">-</div>
-  <div class="row">
-    <button class="g" onclick="startServer()">Start</button>
-    <button class="r" onclick="stopServer()">Stop</button>
-    <button class="s" onclick="refresh()">Refresh</button>
+<section id="t-home">
+  <div class="card"><div class="mu">Server address</div><div class="ip" id="ip">-</div>
+    <div class="row"><button class="s" onclick="copyIp()">Copy address</button></div></div>
+  <div class="card">
+    <div class="row" style="margin-top:0"><div><div class="mu">Players</div><div class="big" id="pc">-</div></div>
+    <div style="margin-left:auto"><div class="mu">Session ends in</div><div class="big" id="tl">-</div></div></div>
+    <div class="mu" id="info" style="margin-top:6px">-</div>
+    <div class="row"><button class="g" onclick="startServer()">Start</button><button onclick="restartServer()">Restart</button><button class="r" onclick="stopServer()">Stop</button><button class="s" onclick="refresh()">Refresh</button></div>
   </div>
-  <label>RAM (Public repo: 12G, Private repo: 5G)</label>
-  <select id="ram"><option>12G</option><option>5G</option></select>
-</div>
+  <div class="card"><b>Online now</b><div id="names" class="mu" style="margin-top:6px">-</div></div>
+</section>
 
-<div class="card">
-  <b>Players</b>
-  <div id="pl" class="mu">-</div>
-</div>
+<section id="t-console">
+  <div class="card"><pre id="log">Nothing yet.</pre>
+    <div class="row"><input id="cmd" placeholder="Command, e.g. op yourname" style="flex:1" onkeydown="if(event.key==='Enter')sendCmd(this.value)"><button onclick="sendCmd($('cmd').value)">Send</button></div></div>
+</section>
 
-<div class="card">
-  <b>Console</b>
-  <pre id="log">Nothing yet.</pre>
-  <div class="row">
-    <input id="cmd" placeholder="Command, e.g. op yourname" style="flex:1">
-    <button onclick="sendCmd(document.getElementById('cmd').value)">Send</button>
-  </div>
-  <div class="row">
-    <button class="s" onclick="sendCmd('list')">list</button>
-    <button class="s" onclick="sendCmd('save-all')">save-all</button>
-    <button class="s" onclick="sendCmd('say Hello from the panel')">say hi</button>
-  </div>
-</div>
+<section id="t-players">
+  <div class="card"><label>Player name</label><input id="pn" placeholder="Tap a name below or type one" autocapitalize="off">
+    <div id="pbtn" class="row"></div>
+    <div class="mu" style="margin-top:10px">Online:</div><div id="plist" class="row"></div></div>
+</section>
 
-<div class="card">
-  <b>Settings</b>
-  <label>Repository (owner/name)</label>
-  <input id="repo" value="beirdkhitaek-dot/Mc-action-server">
-  <label>GitHub token (stays only in this browser)</label>
-  <input id="tok" type="password" placeholder="ghp_...">
-  <div class="row"><button onclick="saveCfg()">Save</button></div>
-</div>
+<section id="t-control">
+  <div class="card"><b>Quick controls</b><div id="cbtn" class="row"></div>
+    <label>Announce to everyone</label><input id="say" placeholder="Message">
+    <div class="row"><button onclick="sendCmd('say '+$('say').value)">Send message</button></div></div>
+</section>
+
+<section id="t-backups">
+  <div class="card"><b>World backup</b><div id="bk" class="mu" style="margin-top:6px">Loading...</div>
+    <div class="mu" style="margin-top:8px">Saved automatically every 20 minutes and when the server stops.</div>
+    <div class="row"><button class="s" onclick="loadBackups()">Reload</button><button onclick="sendCmd('save-all')">Save now</button></div></div>
+</section>
+
+<section id="t-settings">
+  <div class="card">
+    <label>Repository (owner/name)</label><input id="repo" value="beirdkhitaek-dot/Mc-action-server">
+    <label>GitHub token (stays only in this browser)</label><input id="tok" type="password" placeholder="ghp_...">
+    <label>Server address to show</label><input id="ipin" value="cheerleader-stout.tun.ply.gg">
+    <label>RAM (public repo: 12G, private repo: 5G)</label><select id="ram"><option>12G</option><option>5G</option></select>
+    <div class="row"><button onclick="saveCfg()">Save</button></div></div>
+</section>
+<div id="toast"></div>
 
 <script>
 const $=s=>document.getElementById(s);
 let cfg=JSON.parse(localStorage.getItem('cfg')||'{}');
-if(cfg.repo)$('repo').value=cfg.repo;
-if(cfg.token)$('tok').value=cfg.token;
-function saveCfg(){cfg={repo:$('repo').value.trim(),token:$('tok').value.trim()};localStorage.setItem('cfg',JSON.stringify(cfg));refresh();}
-async function gh(path,opt={}){
-  return fetch('https://api.github.com/'+path,{...opt,headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json',...(opt.headers||{})}});
-}
+if(cfg.repo)$('repo').value=cfg.repo;if(cfg.token)$('tok').value=cfg.token;
+if(cfg.ip)$('ipin').value=cfg.ip;if(cfg.ram)$('ram').value=cfg.ram;
+$('ip').textContent=$('ipin').value;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const dec=b=>decodeURIComponent(escape(atob(b.replace(/\n/g,''))));
 const enc=s=>btoa(unescape(encodeURIComponent(s)));
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',4000);}
+function saveCfg(){cfg={repo:$('repo').value.trim(),token:$('tok').value.trim(),ip:$('ipin').value.trim(),ram:$('ram').value};
+  localStorage.setItem('cfg',JSON.stringify(cfg));$('ip').textContent=cfg.ip;toast('Saved');refresh();}
+function gh(path,opt={}){return fetch('https://api.github.com/'+path,{...opt,headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json',...(opt.headers||{})}});}
 function setSt(t,c){$('st').textContent=t;$('st').className='pill '+c;}
+function copyIp(){navigator.clipboard.writeText($('ip').textContent).then(()=>toast('Address copied'),()=>toast('Copy failed, long-press the address'));}
 
+const TABS=[['home','Home'],['console','Console'],['players','Players'],['control','Control'],['backups','Backups'],['settings','Settings']];
+TABS.forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.id='b-'+k;b.onclick=()=>show(k);$('tabs').appendChild(b);});
+function show(k){TABS.forEach(([x])=>{$('t-'+x).classList.toggle('on',x===k);$('b-'+x).classList.toggle('on',x===k);});
+  if(k==='backups')loadBackups();location.hash=k;}
+
+const PCMD=[['Op','op {n}'],['Deop','deop {n}'],['Whitelist add','whitelist add {n}'],['Whitelist remove','whitelist remove {n}'],['Kick','kick {n}'],['Ban','ban {n}'],['Pardon','pardon {n}'],['Survival','gamemode survival {n}'],['Creative','gamemode creative {n}'],['Heal','effect give {n} instant_health 1 10']];
+PCMD.forEach(([l,c])=>{const b=document.createElement('button');b.className='s';b.textContent=l;
+  b.onclick=()=>{const n=$('pn').value.trim();if(!n)return toast('Type a player name first');sendCmd(c.replace('{n}',n));};$('pbtn').appendChild(b);});
+const CCMD=[['Day','time set day'],['Night','time set night'],['Clear weather','weather clear'],['Rain','weather rain'],['Peaceful','difficulty peaceful'],['Easy','difficulty easy'],['Normal','difficulty normal'],['Hard','difficulty hard'],['Whitelist on','whitelist on'],['Whitelist off','whitelist off'],['Save world','save-all'],['Keep inventory on','gamerule keepInventory true'],['Keep inventory off','gamerule keepInventory false']];
+CCMD.forEach(([l,c])=>{const b=document.createElement('button');b.className='s';b.textContent=l;b.onclick=()=>sendCmd(c);$('cbtn').appendChild(b);});
+
+let online=false;
+async function isActive(){try{const r=await gh(`repos/${cfg.repo}/actions/runs?per_page=1`);if(!r.ok)return null;const j=await r.json();const x=j.workflow_runs&&j.workflow_runs[0];return !!x&&(x.status==='in_progress'||x.status==='queued');}catch(e){return null;}}
 async function refresh(){
-  if(!cfg.token||!cfg.repo){setSt('Add token','wait');$('info').textContent='Fill in Settings below.';return;}
-  let run=null;
-  try{
-    const r=await gh(`repos/${cfg.repo}/actions/runs?per_page=1`);
-    if(r.ok){const j=await r.json();run=j.workflow_runs&&j.workflow_runs[0];}
-    else if(r.status===401){setSt('Bad token','off');return;}
-  }catch(e){}
-  const active=run&&(run.status==='in_progress'||run.status==='queued');
+  if(!cfg.token||!cfg.repo){setSt('Add token','wait1');$('info').textContent='Open Settings and add your token.';return;}
+  const active=await isActive();
   let s=null;
-  try{
-    const r=await gh(`repos/${cfg.repo}/contents/status.json?ref=data`);
-    if(r.ok){s=JSON.parse(dec((await r.json()).content));}
-  }catch(e){}
+  try{const r=await gh(`repos/${cfg.repo}/contents/status.json?ref=data`);if(r.ok)s=JSON.parse(dec((await r.json()).content));else if(r.status===401){setSt('Bad token','off1');return;}}catch(e){}
   const now=Math.floor(Date.now()/1000);
-  const online=s&&(now-s.updated)<100&&active;
-  if(online){
-    setSt('Online','on');
-    const mins=Math.max(0,Math.round((s.ends-now)/60));
-    $('info').textContent='Session ends in about '+mins+' min, then it restarts itself.';
-  }else if(active){setSt('Starting...','wait');$('info').textContent='Takes 2-3 minutes to boot.';}
-  else{setSt('Offline','off');$('info').textContent='Tap Start.';}
-  if(s){
-    $('pl').textContent=online?(s.players||'No info yet'):'Server offline';
-    const L=$('log');const bottom=L.scrollTop+L.clientHeight>=L.scrollHeight-30;
-    L.textContent=s.log||'';
-    if(bottom)L.scrollTop=L.scrollHeight;
-  }
+  online=!!(s&&(now-s.updated)<100&&active);
+  if(online){setSt('Online','on1');$('info').textContent='Restarts itself when the session ends.';$('tl').textContent=Math.max(0,Math.round((s.ends-now)/60))+' min';}
+  else if(active){setSt('Starting...','wait1');$('info').textContent='Takes about 3 minutes to boot.';$('tl').textContent='-';}
+  else{setSt('Offline','off1');$('info').textContent='Tap Start.';$('tl').textContent='-';}
+  const m=s&&online?s.players.match(/There are (\d+) of a max of (\d+) players online:\s*(.*)$/):null;
+  $('pc').textContent=m?m[1]+' / '+m[2]:'-';
+  const names=m&&m[3]?m[3].split(', ').map(x=>x.trim()).filter(Boolean):[];
+  $('names').textContent=names.length?names.join(', '):(online?'Nobody online':'Server offline');
+  $('plist').textContent='';
+  names.forEach(n=>{const b=document.createElement('button');b.className='s';b.textContent=n;b.onclick=()=>{$('pn').value=n;};$('plist').appendChild(b);});
+  if(s){const L=$('log');const bot=L.scrollTop+L.clientHeight>=L.scrollHeight-30;L.textContent=s.log||'';if(bot)L.scrollTop=L.scrollHeight;}
 }
-
-async function startServer(){
-  const r=await gh(`repos/${cfg.repo}/actions/workflows/server.yml/dispatches`,{method:'POST',body:JSON.stringify({ref:'main',inputs:{ram:$('ram').value,run_minutes:'335'}})});
-  alert(r.status===204?'Starting! Wait 2-3 minutes.':'Failed ('+r.status+'). Check token and repo name.');
-  setTimeout(refresh,3000);
+async function startServer(quiet){
+  const r=await gh(`repos/${cfg.repo}/actions/workflows/server.yml/dispatches`,{method:'POST',body:JSON.stringify({ref:'main',inputs:{ram:cfg.ram||'12G',run_minutes:'335'}})});
+  toast(r.status===204?'Starting. Wait about 3 minutes.':'Start failed ('+r.status+'). Check token and repo.');setTimeout(refresh,3000);
 }
-async function sendCmd(c){
-  c=(c||'').trim();if(!c)return;
-  const path=`repos/${cfg.repo}/contents/command.json`;
-  let sha;
-  const g=await gh(path+'?ref=data');
-  if(g.ok)sha=(await g.json()).sha;
-  else if(g.status===404&&false){}
-  const body={message:'c',branch:'data',content:enc(JSON.stringify({id:String(Date.now()),cmd:c}))};
-  if(sha)body.sha=sha;
+async function sendCmd(c,quiet){
+  c=(c||'').trim();if(!c)return false;
+  const path=`repos/${cfg.repo}/contents/command.json`;let sha;
+  const g=await gh(path+'?ref=data');if(g.ok)sha=(await g.json()).sha;
+  const body={message:'c',branch:'data',content:enc(JSON.stringify({id:String(Date.now()),cmd:c}))};if(sha)body.sha=sha;
   const r=await gh(path,{method:'PUT',body:JSON.stringify(body)});
-  if(r.ok){$('cmd').value='';$('info').textContent='Sent. Runs within ~10 seconds.';}
-  else alert('Could not send. Start the server once first so the data branch exists.');
+  if(r.ok){if($('cmd'))$('cmd').value='';if(!quiet)toast('Sent: '+c+' (runs within ~10 seconds)');return true;}
+  toast('Failed '+r.status+': '+(await r.text()).slice(0,120));return false;
 }
-async function stopServer(){
-  if(confirm('Stop the server? The world is saved first.'))sendCmd('stop');
+async function stopServer(){if(confirm('Stop the server? The world is saved first.'))sendCmd('stop');}
+async function restartServer(){
+  if(!online)return toast('Server is not online. Tap Start instead.');
+  if(!confirm('Restart the server? The world is saved first.'))return;
+  if(!await sendCmd('stop',true))return;toast('Stopping and saving...');
+  for(let i=0;i<30;i++){await sleep(10000);if(await isActive()===false){await startServer();return;}}
+  toast('Timed out waiting for stop. Tap Start when it is offline.');
 }
+async function loadBackups(){
+  const el=$('bk');el.textContent='Loading...';
+  try{const r=await gh(`repos/${cfg.repo}/releases/tags/world`);if(!r.ok){el.textContent='No backup yet ('+r.status+').';return;}
+    const j=await r.json();const a=(j.assets||[]).find(x=>x.name==='world.tar.zst');
+    if(!a){el.textContent='No world.tar.zst found.';return;}
+    const mins=Math.round((Date.now()-new Date(a.updated_at))/60000);
+    el.textContent='';
+    const d=document.createElement('div');d.textContent=(a.size/1048576).toFixed(1)+' MB, updated '+(mins<90?mins+' min ago':Math.round(mins/60)+' h ago');el.appendChild(d);
+    const l=document.createElement('a');l.href=j.html_url;l.textContent='Open release page to download';l.style.color='#58a6ff';l.target='_blank';el.appendChild(l);
+  }catch(e){el.textContent='Could not load.';}
+}
+show((location.hash||'#home').slice(1).replace(/[^a-z]/g,'')||'home');
+if(!document.querySelector('section.on'))show('home');
 refresh();setInterval(refresh,10000);
 </script></body></html>
