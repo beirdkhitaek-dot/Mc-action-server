@@ -35,22 +35,42 @@ jobs:
         id: srv
         run: |
           set -uo pipefail
+          R="$GITHUB_REPOSITORY"
           mkdir -p server && cd server
 
           save() {
             tar --zstd -cf ../world.tar.zst --exclude=./logs --exclude=./cache \
               --exclude=./libraries --exclude=./versions --exclude=./paper.jar .
-            gh release view world --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-              gh release create world --repo "$GITHUB_REPOSITORY" --title "World" --notes "World backup"
-            gh release upload world ../world.tar.zst --repo "$GITHUB_REPOSITORY" --clobber
+            gh release view world --repo "$R" >/dev/null 2>&1 || \
+              gh release create world --repo "$R" --title "World" --notes "World backup"
+            gh release upload world ../world.tar.zst --repo "$R" --clobber
           }
 
-          if gh release download world --repo "$GITHUB_REPOSITORY" -p world.tar.zst -D .. --clobber 2>/dev/null; then
+          # panel data lives on a separate branch called "data"
+          MAIN_SHA=$(gh api repos/$R/commits/HEAD --jq .sha)
+          gh api repos/$R/git/ref/heads/data >/dev/null 2>&1 || \
+            gh api repos/$R/git/refs -f ref=refs/heads/data -f sha="$MAIN_SHA" >/dev/null 2>&1
+
+          put() {
+            SHA=$(gh api "repos/$R/contents/$1?ref=data" --jq .sha 2>/dev/null || true)
+            B=$(base64 -w0 "$2")
+            if [ -n "$SHA" ]; then
+              gh api -X PUT "repos/$R/contents/$1" -f message=s -f branch=data -f content="$B" -f sha="$SHA" >/dev/null 2>&1 || true
+            else
+              gh api -X PUT "repos/$R/contents/$1" -f message=s -f branch=data -f content="$B" >/dev/null 2>&1 || true
+            fi
+          }
+
+          readcmd() {
+            gh api "repos/$R/contents/command.json?ref=data" --jq .content 2>/dev/null | base64 -d 2>/dev/null || true
+          }
+
+          if gh release download world --repo "$R" -p world.tar.zst -D .. --clobber 2>/dev/null; then
             tar --zstd -xf ../world.tar.zst
           fi
 
           echo "eula=true" > eula.txt
-          printf "motd=Server on GitHub Actions\nonline-mode=true\nview-distance=10\nsimulation-distance=8\nmax-players=20\n" > server.properties
+          [ -f server.properties ] || printf "motd=Server on GitHub Actions\nonline-mode=true\nview-distance=10\nsimulation-distance=8\nmax-players=20\n" > server.properties
 
           URL=$(curl -s "https://fill.papermc.io/v3/projects/paper/versions/1.21.11/builds/latest" | jq -r '.downloads."server:default".url')
           curl -sL -o paper.jar "$URL"
@@ -61,14 +81,39 @@ jobs:
 
           rm -f cmd; mkfifo cmd; exec 3<>cmd
           send() { echo "$1" >&3; }
-          java -Xms$RAM -Xmx$RAM -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -jar paper.jar --nogui < cmd &
+          java -Xms$RAM -Xmx$RAM -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -jar paper.jar --nogui < cmd > >(tee ../console.log) 2>&1 &
           PID=$!
 
           END=$(( $(date +%s) + RUN_MINUTES*60 )); LAST=$(date +%s)
+          LAST_ID=$(readcmd | jq -r .id 2>/dev/null || true)
+          N=0
           declare -A W
+
+          status() {
+            send "list"; sleep 2
+            PL=$(grep -a "players online" ../console.log | tail -1 | sed 's/\x1b\[[0-9;]*[A-Za-z]//g')
+            LOG=$(tail -n 80 ../console.log | sed 's/\x1b\[[0-9;]*[A-Za-z]//g')
+            jq -n --arg log "$LOG" --arg pl "$PL" --argjson t "$(date -u +%s)" --argjson e "$END" \
+              '{updated:$t,ends:$e,players:$pl,log:$log}' > ../status.json
+            put status.json ../status.json
+          }
+
           while kill -0 $PID 2>/dev/null; do
-            sleep 20
+            sleep 10
+            N=$((N+1))
             NOW=$(date +%s); LEFT=$(( (END-NOW)/60 ))
+
+            # commands sent from the web panel
+            CUR=$(readcmd)
+            CID=$(echo "$CUR" | jq -r .id 2>/dev/null || true)
+            if [ -n "$CID" ] && [ "$CID" != "null" ] && [ "$CID" != "$LAST_ID" ]; then
+              LAST_ID="$CID"
+              CMD=$(echo "$CUR" | jq -r .cmd)
+              send "$CMD"
+            fi
+
+            [ $((N % 3)) -eq 0 ] && status
+
             for M in 30 10 5 1; do
               if [ $LEFT -le $M ] && [ -z "${W[$M]:-}" ]; then
                 W[$M]=1; send "say Server restarting in $M minute(s). World will be saved, rejoin after!"
