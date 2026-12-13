@@ -1,0 +1,89 @@
+name: Minecraft Server
+
+on:
+  workflow_dispatch:
+    inputs:
+      ram:
+        default: "12G"
+      run_minutes:
+        default: "335"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: minecraft-server
+  cancel-in-progress: false
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PLAYIT_SECRET: ${{ secrets.PLAYIT_SECRET }}
+      RAM: ${{ inputs.ram || '12G' }}
+      RUN_MINUTES: ${{ inputs.run_minutes || '335' }}
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Run server
+        id: srv
+        run: |
+          set -uo pipefail
+          mkdir -p server && cd server
+
+          save() {
+            tar --zstd -cf ../world.tar.zst --exclude=./logs --exclude=./cache \
+              --exclude=./libraries --exclude=./versions --exclude=./paper.jar .
+            gh release view world --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+              gh release create world --repo "$GITHUB_REPOSITORY" --title "World" --notes "World backup"
+            gh release upload world ../world.tar.zst --repo "$GITHUB_REPOSITORY" --clobber
+          }
+
+          if gh release download world --repo "$GITHUB_REPOSITORY" -p world.tar.zst -D .. --clobber 2>/dev/null; then
+            tar --zstd -xf ../world.tar.zst
+          fi
+
+          echo "eula=true" > eula.txt
+          printf "motd=Server on GitHub Actions\nonline-mode=true\nview-distance=10\nsimulation-distance=8\nmax-players=20\n" > server.properties
+
+          URL=$(curl -s "https://fill.papermc.io/v3/projects/paper/versions/1.21.11/builds/latest" | jq -r '.downloads."server:default".url')
+          curl -sL -o paper.jar "$URL"
+
+          curl -sL -o ../playit https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-linux-amd64
+          chmod +x ../playit
+          nohup ../playit --secret "${PLAYIT_SECRET#SECRET_KEY=}" > ../playit.log 2>&1 &
+
+          rm -f cmd; mkfifo cmd; exec 3<>cmd
+          send() { echo "$1" >&3; }
+          java -Xms$RAM -Xmx$RAM -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -jar paper.jar --nogui < cmd &
+          PID=$!
+
+          END=$(( $(date +%s) + RUN_MINUTES*60 )); LAST=$(date +%s)
+          declare -A W
+          while kill -0 $PID 2>/dev/null; do
+            sleep 20
+            NOW=$(date +%s); LEFT=$(( (END-NOW)/60 ))
+            for M in 30 10 5 1; do
+              if [ $LEFT -le $M ] && [ -z "${W[$M]:-}" ]; then
+                W[$M]=1; send "say Server restarting in $M minute(s). World will be saved, rejoin after!"
+              fi
+            done
+            if [ $((NOW-LAST)) -ge 1200 ]; then
+              send "save-off"; send "save-all flush"; sleep 15; save; send "save-on"; LAST=$(date +%s)
+            fi
+            [ $NOW -ge $END ] && { echo "timer=1" >> $GITHUB_OUTPUT; break; }
+          done
+
+          send "say Saving and shutting down..."; send "save-all flush"; sleep 5; send "stop"
+          for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          save
+
+      - name: Restart
+        if: steps.srv.outputs.timer == '1'
+        run: gh workflow run server.yml --repo "$GITHUB_REPOSITORY" -f ram="$RAM" -f run_minutes="$RUN_MINUTES"
